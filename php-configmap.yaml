@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: php-app
+  namespace: autoscale-demo
+data:
+  index.php: |
+    <?php
+    // Simple CPU burn: fib(n) with naive recursion.
+    // Hit: /?n=36 (or tweak up/down) to modulate CPU.
+    $start = microtime(true);
+    $n = isset($_GET['n']) ? intval($_GET['n']) : 36;
+
+    function fib($x) {
+      return ($x < 2) ? $x : fib($x-1) + fib($x-2);
+    }
+
+    $result = fib($n);
+    $ms = round((microtime(true) - $start) * 1000, 2);
+    header('Content-Type: text/plain');
+    echo "fib($n) = $result in {$ms}ms\n";

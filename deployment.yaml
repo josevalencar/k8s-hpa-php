@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: php-apache
+  namespace: autoscale-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: php-apache
+  template:
+    metadata:
+      labels:
+        app: php-apache
+    spec:
+      containers:
+        - name: web
+          image: php:8.2-apache
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: "100m"     
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          volumeMounts:
+            - name: web-root
+              mountPath: /var/www/html/index.php
+              subPath: index.php
+      volumes:
+        - name: web-root
+          configMap:
+            name: php-app
+            items:
+              - key: index.php
+                path: index.php
