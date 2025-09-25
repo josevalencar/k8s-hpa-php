@@ -6,8 +6,6 @@ metadata:
 data:
   index.php: |
     <?php
-    // Simple CPU burn: fib(n) with naive recursion.
-    // Hit: /?n=36 (or tweak up/down) to modulate CPU.
     $start = microtime(true);
     $n = isset($_GET['n']) ? intval($_GET['n']) : 36;
 
