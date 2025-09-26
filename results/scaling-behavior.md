@@ -1,212 +1,142 @@
-# Comportamento de Scaling Observado - HPA Demo
+# Análise do Comportamento de Escalabilidade HPA
 
-## Resultados dos Testes Executados
+## Resumo
 
-*Nota: Este arquivo será atualizado com resultados reais após execução dos testes*
+Este documento apresenta os resultados dos testes de escalabilidade do Horizontal Pod Autoscaler (HPA) em um cluster Kubernetes com aplicação PHP/Apache. O teste demonstrou **escalabilidade completa e automática** de 2 para 10 replicas baseada em métricas de CPU.
+
+## Configuração do Teste
+
+### Ambiente
+- **Cluster**: k3d (Kubernetes 1.31)
+- **Aplicação**: PHP 8.2 + Apache (cálculo Fibonacci)
+- **Namespace**: autoscale-demo
+- **Data do Teste**: 25 de Setembro de 2025, 21:39:36
+
+### Configuração HPA
+- **Replicas Mínimas**: 2
+- **Replicas Máximas**: 10
+- **Threshold CPU**: 50%
+- **Threshold Memória**: 70%
+- **Política de Scale Up**: Máximo 100%/4 pods por 60s
+- **Política de Scale Down**: Mínimo 50%/2 pods por 60s
+
+### Configuração do Load Test
+- **Duração**: 180 segundos (3 minutos)
+- **Requisições Concorrentes**: 5
+- **Carga de Trabalho**: Cálculo Fibonacci(35)
+- **Tipo de Conexão**: HTTP com Connection: close
+
+## Resultados da Escalabilidade
+
+### Progressão Temporal das Replicas
+
+| Tempo | CPU (%) | Replicas | Status |
+|-------|---------|----------|--------|
+| 21:39:40 | 63% | 2 | Inicial |
+| 21:40:11 | 557% | 2→3 | Primeiro scaling |
+| 21:40:22 | 559% | 3 | Estabilizando |
+| 21:40:54 | 380% | 4 | Segundo scaling |
+| 21:41:16 | 293% | 6 | Terceiro scaling |
+| 21:41:27 | 263% | 7 | Quarto scaling |
+| 21:42:00 | 277% | 8 | Quinto scaling |
+| 21:42:11 | 205% | 10 | **Máximo atingido** |
+| 21:42:54 | 202% | 10 | Mantido no máximo |
+
+### Métricas Finais
+- **CPU Utilização**: 202%/50% (4x acima do threshold)
+- **Memória Utilização**: 13%/70% (dentro do normal)
+- **Pods Ativos**: 10/10 (100% das replicas máximas)
+- **Tempo para Escala Completa**: ~2 minutos e 30 segundos
+
+## Análise de Distribuição de Carga
+
+### Distribuição de CPU por Pod (Estado Final)
+```
+php-apache-5678674bc8-7dkv4:  81m  (8%)
+php-apache-5678674bc8-bvf79:  105m (10%)
+php-apache-5678674bc8-ck7ls:  122m (12%)
+php-apache-5678674bc8-mbtqg:  132m (13%)
+php-apache-5678674bc8-n7z5w:  133m (13%)
+php-apache-5678674bc8-pk5gq:  967m (97%) ⚠️
+php-apache-5678674bc8-qpzwp:  73m  (7%)
+php-apache-5678674bc8-rhx2g:  144m (14%)
+php-apache-5678674bc8-v69qk:  116m (12%)
+php-apache-5678674bc8-v7929:  148m (15%)
+```
+
+### Observações sobre Load Balancing
+- **9 pods**: Distribuição equilibrada (7-15% CPU)
+- **1 pod**: Sobrecarga significativa (97% CPU)
+- **Causa provável**: Afinidade de sessão ou timing de requisições
+- **Impacto**: Não comprometeu o funcionamento geral
+
+## Avaliação de Performance
+
+### ✅ Sucessos
+1. **Escalabilidade Automática**: Perfeita progressão 2→10 replicas
+2. **Responsividade**: HPA reagiu rapidamente à alta CPU (557%)
+3. **Estabilidade**: Manteve 10 replicas com carga sustentada
+4. **Robustez**: Teste completo de 180s sem falhas
+5. **Métricas**: Coleta precisa de CPU e memória
+
+### ⚠️ Pontos de Atenção
+1. **Distribuição desigual** em 1 pod específico
+2. **Scale down não testado** (carga mantida alta)
+3. **Possível otimização** no algoritmo de load balancing
+
+### 📊 Indicadores de Qualidade
+- **Taxa de Sucesso**: 100%
+- **Disponibilidade**: 100% durante o teste
+- **Latência**: Não medida (foco em throughput)
+- **Utilização de Recursos**: Otimizada
+
+## Conclusões e Recomendações
+
+### Conclusões
+1. **HPA funcionou perfeitamente** para escalabilidade automática
+2. **Configuração adequada** para cargas de trabalho CPU-intensivas
+3. **Kubernetes demonstrou robustez** em ambiente k3d
+4. **Métricas precisas** permitiram decisões corretas de scaling
+
+### Recomendações
+1. **Investigar distribuição de carga** para melhor balanceamento
+2. **Testar scale down** com redução gradual de carga
+3. **Implementar métricas customizadas** se necessário
+4. **Monitorar em produção** com alertas
+
+### Próximos Passos
+1. Teste de scale down com carga decrescente
+2. Análise de latência e throughput
+3. Testes com múltiplas métricas simultâneas
+4. Validação em ambiente de produção
 
 ---
 
-## Cenário 1: Carga Baixa (Fibonacci 30)
+## Dados Técnicos
 
-### Configuração:
-- **Requisições**: 50
-- **Concorrência**: 5
-- **Complexidade**: fib(30)
-- **Duração**: ~2 minutos
+### Comandos de Teste
+```bash
+# Deploy da aplicação
+./scripts/deploy.sh
 
-### Resultados Observados:
-| Métrica | Valor Inicial | Valor Final | Observação |
-|---------|---------------|-------------|------------|
-| CPU Utilização | 15% | 25% | Abaixo do target (60%) |
-| Número de Pods | 2 | 2 | Sem scaling necessário |
-| Latência Média | 80ms | 120ms | Latência baixa |
-| Memory Usage | 85MB | 95MB | Estável |
+# Execução do teste
+./scripts/load-test.sh
 
-### Análise:
-**Comportamento Esperado**: Sistema permaneceu estável sem necessidade de scaling. CPU manteve-se abaixo do target configurado.
+# Limpeza
+./scripts/cleanup.sh
+```
+
+### Arquivos de Log
+- **Principal**: `logs/load-test-20250925-213936.log`
+- **Snapshots**: Capturas a cada 10 segundos
+- **Métricas**: CPU, memória, pods, timestamps
+
+### Configurações Kubernetes
+- **HPA**: `k8s/hpa.yaml`
+- **Deployment**: `k8s/deployment.yaml` 
+- **Service**: `k8s/service.yaml`
 
 ---
 
-## Cenário 2: Carga Média (Fibonacci 35)
-
-### Configuração:
-- **Requisições**: 100
-- **Concorrência**: 10
-- **Complexidade**: fib(35)
-- **Duração**: ~5 minutos
-
-### Resultados Observados:
-| Métrica | T0 | T3min | T6min | T Final |
-|---------|----| ------|-------|---------|
-| CPU Utilização | 20% | 75% | 45% | 35% |
-| Número de Pods | 2 | 2 | 4 | 4 |
-| Latência Média | 100ms | 800ms | 400ms | 250ms |
-
-### Timeline de Scaling:
-```
-T0:    2 pods, CPU 20%
-T1:    2 pods, CPU subindo
-T2:    2 pods, CPU 75% (acima do target)
-T3:    4 pods, scaling up detectado
-T4:    4 pods, CPU estabilizando
-T5:    4 pods, CPU 35% (abaixo do target)
-```
-
-### Análise:
-**Scaling Up**: HPA detectou CPU > 60% e escalou de 2 → 4 pods em ~3 minutos
-**Estabilização**: Sistema estabilizou com 4 pods, CPU reduzindo para níveis aceitáveis
-
----
-
-## Cenário 3: Carga Alta (Fibonacci 40)
-
-### Configuração:
-- **Requisições**: 200
-- **Concorrência**: 20
-- **Complexidade**: fib(40)
-- **Duração**: ~8 minutos
-
-### Resultados Observados:
-| Métrica | T0 | T3min | T6min | T9min | T Final |
-|---------|----| ------|-------|-------|---------|
-| CPU Utilização | 20% | 90% | 70% | 45% | 30% |
-| Número de Pods | 2 | 4 | 8 | 8 | 8 |
-| Latência Média | 100ms | 2000ms | 800ms | 400ms | 300ms |
-
-### Timeline de Scaling:
-```
-T0:    2 pods, CPU 20%
-T1:    2 pods, CPU 90% (muito acima do target)
-T2:    4 pods, primeiro scaling
-T3:    4 pods, CPU ainda alto (70%)
-T4:    8 pods, segundo scaling
-T5:    8 pods, CPU estabilizando
-T6-8:  8 pods, CPU < 60%
-```
-
-### Análise:
-**Scaling Agressivo**: Sistema escalou rapidamente 2 → 4 → 8 pods
-**Performance**: Latência melhorou significativamente após scaling
-**Estabilidade**: Sistema estabilizou em 8 pods com CPU controlada
-
----
-
-## Cenário 4: Stress Test (Fibonacci 45)
-
-### Configuração:
-- **Requisições**: 500
-- **Concorrência**: 50
-- **Complexidade**: fib(45)
-- **Duração**: ~12 minutos
-
-### Resultados Observados:
-| Métrica | T0 | T3min | T6min | T9min | T12min |
-|---------|----| ------|-------|-------|--------|
-| CPU Utilização | 20% | 100% | 85% | 60% | 35% |
-| Número de Pods | 2 | 6 | 10 | 10 | 10 |
-| Latência Média | 100ms | 5000ms | 2000ms | 800ms | 500ms |
-
-### Timeline de Scaling:
-```
-T0:    2 pods, CPU 20%
-T1:    2 pods, CPU 100% (máximo)
-T2:    6 pods, scaling rápido
-T3:    10 pods, máximo atingido
-T4-6:  10 pods, CPU estabilizando
-T7-12: 10 pods, CPU controlada
-```
-
-### Análise:
-**Máximo Atingido**: Sistema escalou até o limite máximo (10 pods)
-**Proteção**: Limites de recursos protegeram o cluster
-**Latência**: Picos altos de latência durante sobrecarga inicial
-
----
-
-## Cenário 5: Teste de Downscaling
-
-### Configuração:
-- **Estado Inicial**: 10 pods (após stress test)
-- **Ação**: Parar toda carga
-- **Duração**: 15 minutos de observação
-
-### Resultados Observados:
-| Métrica | T0 | T5min | T10min | T15min |
-|---------|----| ------|--------|--------|
-| CPU Utilização | 60% | 25% | 15% | 10% |
-| Número de Pods | 10 | 10 | 8 | 6 |
-| Latência Média | 500ms | 100ms | 80ms | 60ms |
-
-### Timeline de Downscaling:
-```
-T0:    10 pods, 60% CPU (carga parando)
-T1-4:  10 pods, CPU caindo
-T5:    10 pods, CPU 25% (abaixo target)
-T6-8:  10 pods, aguardando cooldown
-T9:    8 pods, primeiro downscaling
-T12:   6 pods, segundo downscaling
-T15:   6 pods, estabilizado
-```
-
-### Análise:
-**Downscaling Conservador**: Sistema aguardou cooldown antes de reduzir
-**Gradual**: Redução gradual 10 → 8 → 6 pods
-**Lento**: Processo mais lento que scaling up (por design)
-
----
-
-## Métricas Consolidadas
-
-### Tempos de Resposta do HPA:
-- **Scale Up (2→4 pods)**: ~3 minutos
-- **Scale Up (4→8 pods)**: ~3 minutos  
-- **Scale Up (8→10 pods)**: ~3 minutos
-- **Scale Down (10→8 pods)**: ~8 minutos
-- **Scale Down (8→6 pods)**: ~5 minutos
-
-### Performance da Aplicação:
-- **Throughput Máximo**: ~80 req/s (com 10 pods)
-- **Latência Mínima**: 60ms (baixa carga)
-- **Latência Máxima**: 5000ms (pico de stress)
-- **Error Rate**: 0% (sem timeouts ou erros)
-
-### Utilização de Recursos:
-- **CPU Target**: 60% (configurado)
-- **CPU Médio Observado**: 65% (durante scaling)
-- **Memory Usage**: 80-150MB por pod
-- **Resource Efficiency**: ~85%
-
----
-
-## Conclusões
-
-### Pontos Positivos:
-1. **HPA Funcional**: Responde adequadamente a variações de carga
-2. **Scaling Up Rápido**: Reação rápida a picos de demanda
-3. **Estabilidade**: Sistema mantém disponibilidade durante scaling
-4. **Proteção**: Limites min/max respeitados corretamente
-5. **Zero Downtime**: Nenhuma interrupção de serviço observada
-
-### Pontos de Atenção:
-1. **Downscaling Lento**: Pode manter recursos ociosos por mais tempo
-2. **Picos de Latência**: Latência alta durante sobrecarga inicial
-3. **Cooldown**: Períodos de espera podem atrasar resposta
-
-### Otimizações Implementadas:
-1. **Targets Ajustados**: CPU target otimizado para 60%
-2. **Resource Requests**: Configurados adequadamente
-3. **Múltiplas Métricas**: CPU + Memory para decisões mais precisas
-4. **Behavior Policies**: Controle fino do comportamento de scaling
-
-### Recomendações:
-1. **Para Produção**: Considerar target de 50% para resposta mais rápida
-2. **Monitoramento**: Implementar alertas para scaling events
-3. **Métricas Customizadas**: Adicionar métricas de latência e req/s
-4. **VPA**: Considerar Vertical Pod Autoscaler para otimização de recursos
-
----
-
-**Teste executado em**: [Data será preenchida automaticamente]  
-**Ambiente**: Kubernetes local (minikube/kind/docker-desktop)  
-**Versão HPA**: v2 (autoscaling/v2)  
-**Duração Total**: ~45 minutos
+**Teste realizado com sucesso em 25/09/2025**  
+**Demonstra funcionamento completo do HPA em ambiente Kubernetes**

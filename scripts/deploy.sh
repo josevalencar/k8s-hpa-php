@@ -2,8 +2,8 @@
 
 set -e
 
-echo "Iniciando deploy do Kubernetes HPA Demo..."
-echo "========================================"
+echo "Deploying Kubernetes HPA Demo with Improvements"
+echo "==============================================="
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -51,58 +51,81 @@ else
     print_success "Metrics-server encontrado!"
 fi
 
-print_status "Aplicando recursos do Kubernetes..."
+# Change to script directory
+cd "$(dirname "$0")/.."
 
+print_status "Aplicando configurações melhoradas..."
+
+# Clean up existing resources first
+print_status "Removendo recursos existentes..."
+kubectl delete hpa php-apache-hpa -n autoscale-demo --ignore-not-found=true
+kubectl delete deployment php-apache -n autoscale-demo --ignore-not-found=true
+kubectl delete service php-apache -n autoscale-demo --ignore-not-found=true
+
+print_success "Recursos antigos removidos"
+
+# Apply namespace (if not exists)
 print_status "Criando namespace..."
 kubectl apply -f k8s/namespace.yaml
-print_success "Namespace criado/atualizado!"
 
+# Apply ConfigMap
 print_status "Aplicando ConfigMap..."
 kubectl apply -f k8s/php-configmap.yaml
-print_success "ConfigMap aplicado!"
 
-print_status "Fazendo deploy da aplicação..."
-kubectl apply -f k8s/deployment.yaml
-print_success "Deployment aplicado!"
-
-print_status "Criando service..."
+# Apply improved configurations
+print_status "Aplicando Service melhorado..."
 kubectl apply -f k8s/service.yaml
-print_success "Service criado!"
 
-print_status "Configurando HPA..."
+print_status "Aplicando Deployment melhorado..."
+kubectl apply -f k8s/deployment.yaml
+
+print_status "Aplicando HPA melhorado..."
 kubectl apply -f k8s/hpa.yaml
-print_success "HPA configurado!"
+
+# Wait for deployment to be ready
+print_status "Aguardando deployment ficar pronto..."
+kubectl wait --for=condition=available --timeout=300s deployment/php-apache -n autoscale-demo
 
 print_status "Aguardando pods ficarem prontos..."
-kubectl wait --for=condition=ready pod -l app=php-apache -n autoscale-demo --timeout=300s
+kubectl wait --for=condition=ready --timeout=300s pod -l app=php-apache -n autoscale-demo
 
-print_success "Pods estão prontos!"
+print_success "Deploy concluído!"
 
 echo ""
-echo "Status Final do Deploy:"
-echo "======================"
+print_status "Status dos recursos:"
+echo ""
 
-print_status "Pods:"
-kubectl get pods -n autoscale-demo
+print_status "Namespace:"
+kubectl get namespace autoscale-demo
 
-print_status "Services:"
-kubectl get svc -n autoscale-demo
-
-print_status "HPA:"
-kubectl get hpa -n autoscale-demo
-
+echo ""
 print_status "Deployment:"
-kubectl get deployment -n autoscale-demo
+kubectl get deployment php-apache -n autoscale-demo
+
+echo ""
+print_status "Pods:"
+kubectl get pods -n autoscale-demo -o wide
+
+echo ""
+print_status "Service:"
+kubectl get service php-apache -n autoscale-demo
+
+echo ""
+print_status "HPA:"
+kubectl get hpa php-apache-hpa -n autoscale-demo
+
+echo ""
+print_status "Recursos dos pods:"
+kubectl top pod -n autoscale-demo 2>/dev/null || print_warning "Metrics ainda não disponíveis (aguarde alguns minutos)"
 
 echo ""
 print_success "Deploy concluído com sucesso!"
 echo ""
-echo "Próximos passos:"
-echo "   1. Executar testes de carga: ./scripts/load-test.sh"
-echo "   2. Monitorar HPA: ./scripts/monitor.sh"
-echo "   3. Testar aplicação: kubectl port-forward service/php-apache 8080:80 -n autoscale-demo"
+print_status "Para testar:"
+echo "   ./scripts/load-test.sh"
 echo ""
-echo "Acessar aplicação:"
-echo "   kubectl port-forward service/php-apache 8080:80 -n autoscale-demo"
-echo "   Em seguida: http://localhost:8080/?n=35"
+print_status "Para teste rápido:"
+echo "   ./scripts/simple-test.sh"
 echo ""
+print_status "Para monitoramento:"
+echo "   ./scripts/monitor.sh"
